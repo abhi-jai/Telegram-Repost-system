@@ -12,9 +12,9 @@ class Config:
     source_channel: str
     destination_channel: str
     string_session: Optional[str] = None
-    footer: str = "Join @mychannel"
-    database_path: str = "reposts.db"
+    database_path: str = "database.db"
     session_name: str = "telegram_reposter"
+    flask_secret_key: str = "change-me"
 
     @classmethod
     def from_env(cls) -> "Config":
@@ -50,7 +50,7 @@ class Config:
             source_channel=source_channel,
             destination_channel=destination_channel,
             string_session=os.getenv("STRING_SESSION"),
-            footer=os.getenv("FOOTER", cls.footer),
             database_path=os.getenv("DATABASE_PATH", cls.database_path),
             session_name=os.getenv("SESSION_NAME", cls.session_name),
+            flask_secret_key=os.getenv("FLASK_SECRET_KEY", cls.flask_secret_key),
         )

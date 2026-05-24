@@ -1,0 +1,56 @@
+{% extends "base.html" %}
+
+{% block content %}
+<div class="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+    <div class="rounded-lg border border-slate-200 bg-white p-5">
+        <p class="text-sm font-medium text-slate-500">Total Posts</p>
+        <p class="mt-2 text-3xl font-semibold">{{ stats.total_posts }}</p>
+    </div>
+    <div class="rounded-lg border border-slate-200 bg-white p-5">
+        <p class="text-sm font-medium text-slate-500">Posted Today</p>
+        <p class="mt-2 text-3xl font-semibold">{{ stats.posted_today }}</p>
+    </div>
+    <div class="rounded-lg border border-slate-200 bg-white p-5">
+        <p class="text-sm font-medium text-slate-500">Pending</p>
+        <p class="mt-2 text-3xl font-semibold">{{ stats.pending_posts }}</p>
+    </div>
+    <div class="rounded-lg border border-slate-200 bg-white p-5">
+        <p class="text-sm font-medium text-slate-500">Failed</p>
+        <p class="mt-2 text-3xl font-semibold">{{ stats.failed_posts }}</p>
+    </div>
+</div>
+
+<div class="mt-6 grid gap-4 lg:grid-cols-3">
+    <div class="rounded-lg border border-slate-200 bg-white p-5 lg:col-span-2">
+        <div class="flex items-center justify-between">
+            <h3 class="text-base font-semibold">Recent Activity</h3>
+            <a href="{{ url_for('recent_posts') }}" class="text-sm font-medium text-slate-600 hover:text-slate-900">View all</a>
+        </div>
+        <div class="mt-4 overflow-x-auto">
+            {% include "partials/post_table.html" with context %}
+        </div>
+    </div>
+
+    <div class="rounded-lg border border-slate-200 bg-white p-5">
+        <h3 class="text-base font-semibold">Service</h3>
+        <dl class="mt-4 space-y-3 text-sm">
+            <div>
+                <dt class="text-slate-500">Telegram Connected</dt>
+                <dd class="font-medium">{{ "Yes" if bot_status.telegram_connected else "No" }}</dd>
+            </div>
+            <div>
+                <dt class="text-slate-500">Delay</dt>
+                <dd class="font-medium">{{ settings.posting_delay_minutes }} minutes</dd>
+            </div>
+            <div>
+                <dt class="text-slate-500">Source</dt>
+                <dd class="break-all font-medium">{{ settings.source_channel }}</dd>
+            </div>
+            <div>
+                <dt class="text-slate-500">Destination</dt>
+                <dd class="break-all font-medium">{{ settings.destination_channel }}</dd>
+            </div>
+        </dl>
+    </div>
+</div>
+{% endblock %}

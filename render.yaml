@@ -1,10 +1,10 @@
 services:
   - type: web
-    name: telegram-auto-reposter
+    name: telegram-repost-dashboard
     runtime: python
     plan: free
     buildCommand: pip install -r requirements.txt
-    startCommand: uvicorn app:app --host 0.0.0.0 --port $PORT
+    startCommand: gunicorn app:app --bind 0.0.0.0:$PORT --workers 1 --threads 4
     healthCheckPath: /health
     envVars:
       - key: API_ID
@@ -17,7 +17,7 @@ services:
         sync: false
       - key: STRING_SESSION
         sync: false
-      - key: FOOTER
-        value: Join @mychannel
+      - key: FLASK_SECRET_KEY
+        generateValue: true
       - key: DATABASE_PATH
-        value: /opt/render/project/src/reposts.db
+        value: /opt/render/project/src/database.db

@@ -1,0 +1,52 @@
+{% extends "base.html" %}
+
+{% block content %}
+<form method="post" class="max-w-4xl space-y-5">
+    <div class="rounded-lg border border-slate-200 bg-white p-5">
+        <h3 class="text-base font-semibold">Posting Settings</h3>
+        <div class="mt-4 grid gap-4 md:grid-cols-2">
+            <label class="block">
+                <span class="text-sm font-medium text-slate-700">Posting Delay</span>
+                <select name="posting_delay_minutes" class="mt-1 w-full rounded-md border border-slate-300 px-3 py-2">
+                    {% for value, label in [("5", "5 minutes"), ("10", "10 minutes"), ("30", "30 minutes"), ("60", "60 minutes")] %}
+                        <option value="{{ value }}" {% if settings.posting_delay_minutes == value %}selected{% endif %}>{{ label }}</option>
+                    {% endfor %}
+                </select>
+            </label>
+            <label class="block">
+                <span class="text-sm font-medium text-slate-700">Footer Text</span>
+                <input name="footer_text" value="{{ settings.footer_text }}" class="mt-1 w-full rounded-md border border-slate-300 px-3 py-2">
+            </label>
+            <label class="block">
+                <span class="text-sm font-medium text-slate-700">Source Channel</span>
+                <input name="source_channel" value="{{ settings.source_channel }}" class="mt-1 w-full rounded-md border border-slate-300 px-3 py-2">
+            </label>
+            <label class="block">
+                <span class="text-sm font-medium text-slate-700">Destination Channel</span>
+                <input name="destination_channel" value="{{ settings.destination_channel }}" class="mt-1 w-full rounded-md border border-slate-300 px-3 py-2">
+            </label>
+        </div>
+    </div>
+
+    <div class="rounded-lg border border-slate-200 bg-white p-5">
+        <h3 class="text-base font-semibold">Content Modification</h3>
+        <div class="mt-4 grid gap-4">
+            <label class="block">
+                <span class="text-sm font-medium text-slate-700">Replace Words</span>
+                <textarea name="replace_rules" rows="5" class="mt-1 w-full rounded-md border border-slate-300 px-3 py-2" placeholder="old word=new word">{{ settings.replace_rules }}</textarea>
+                <span class="mt-1 block text-xs text-slate-500">One rule per line, example: free=limited offer</span>
+            </label>
+            <label class="block">
+                <span class="text-sm font-medium text-slate-700">Remove Unwanted Text</span>
+                <textarea name="remove_text" rows="4" class="mt-1 w-full rounded-md border border-slate-300 px-3 py-2" placeholder="Text to remove">{{ settings.remove_text }}</textarea>
+            </label>
+            <label class="block">
+                <span class="text-sm font-medium text-slate-700">Append CTA</span>
+                <input name="append_cta" value="{{ settings.append_cta }}" class="mt-1 w-full rounded-md border border-slate-300 px-3 py-2" placeholder="Limited seats available">
+            </label>
+        </div>
+    </div>
+
+    <button type="submit" class="rounded-md bg-slate-900 px-4 py-2 text-sm font-semibold text-white hover:bg-slate-800">Save Settings</button>
+</form>
+{% endblock %}

@@ -1,31 +1,47 @@
-# Telegram Auto Repost System
+# Telegram Repost Dashboard
 
-A lightweight FastAPI + Telethon service that listens to a source Telegram channel and reposts new messages to your own destination channel.
+A lightweight MVP admin dashboard for delayed Telegram channel reposting.
 
-It supports:
+Built with:
 
-- Text messages
-- Images
-- Videos
-- Documents
-- Duplicate protection with SQLite
-- Custom footer text
-- Link extraction and timestamp storage
-- Async Telethon architecture
-- FastAPI health and status endpoints
+- Python
+- Flask
+- Telethon
+- SQLite
+- Jinja templates
+- Tailwind CSS CDN
+
+## Features
+
+- Listen to a source Telegram channel in realtime
+- Queue new posts with a configurable delay
+- Repost text, images, videos, and documents
+- Add footer text like `Join @mychannel`
+- Replace words, remove unwanted text, and append CTA text
+- SQLite duplicate protection
+- Dashboard pages for stats, recent posts, pending posts, logs, and settings
+- Console logging, retry handling, and beginner-friendly code
 
 ## Project Structure
 
 ```text
-.
+project/
 |-- app.py
+|-- bot.py
 |-- config.py
 |-- database.py
 |-- generate_session.py
 |-- requirements.txt
-|-- .env.example
 |-- render.yaml
-`-- README.md
+|-- .env.example
+|-- templates/
+|   |-- base.html
+|   |-- dashboard.html
+|   |-- posts.html
+|   |-- settings.html
+|   `-- partials/
+|       `-- post_table.html
+`-- static/
 ```
 
 ## Telegram API Setup
@@ -33,117 +49,129 @@ It supports:
 1. Go to [my.telegram.org](https://my.telegram.org).
 2. Log in with your Telegram phone number.
 3. Open **API development tools**.
-4. Create a new application.
-5. Copy your `api_id` and `api_hash`.
+4. Create an app.
+5. Copy `api_id` and `api_hash`.
 
-Important notes:
+Your Telegram account must be able to read the source channel and post in the destination channel.
 
-- `API_ID` must be a number.
-- `API_HASH` is a long secret string.
-- The Telegram account you log in with must be able to read the source channel.
-- The same account must be allowed to post in the destination channel.
+## Local Windows Setup
 
-## Setup
-
-1. Create and activate a virtual environment:
-
-```bash
-python -m venv .venv
-```
-
-Windows PowerShell:
+Create and activate a virtual environment:
 
 ```powershell
+python -m venv .venv
 .\.venv\Scripts\Activate.ps1
 ```
 
-macOS/Linux:
+If activation is blocked:
 
-```bash
-source .venv/bin/activate
+```powershell
+Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass
+.\.venv\Scripts\Activate.ps1
 ```
 
-2. Install dependencies:
+Install dependencies:
 
-```bash
-pip install -r requirements.txt
+```powershell
+python -m pip install -r requirements.txt
 ```
 
-3. Create your environment file:
-
-```bash
-cp .env.example .env
-```
-
-On Windows PowerShell:
+Create `.env`:
 
 ```powershell
 Copy-Item .env.example .env
 ```
 
-4. Edit `.env`:
+Edit `.env`:
 
 ```env
 API_ID=123456
 API_HASH=your_api_hash_here
 SOURCE_CHANNEL=@sourcechannel
 DESTINATION_CHANNEL=@mychannel
-FOOTER=Join @mychannel
+DATABASE_PATH=database.db
+STRING_SESSION=
+FLASK_SECRET_KEY=change-this-secret
 ```
 
-Channel values can usually be public usernames like `@channelname`. For private channels, you may need to use the numeric channel ID after your account has access.
+## Generate Telegram Session
 
-## How To Run With FastAPI
+For local use, Telethon can create a normal `.session` file. For Render/Railway, generate `STRING_SESSION`:
 
-Start the server:
-
-```bash
-uvicorn app:app --host 0.0.0.0 --port 8000
-```
-
-Open these URLs:
-
-- App root: [http://127.0.0.1:8000](http://127.0.0.1:8000)
-- Status: [http://127.0.0.1:8000/status](http://127.0.0.1:8000/status)
-- Health: [http://127.0.0.1:8000/health](http://127.0.0.1:8000/health)
-- API docs: [http://127.0.0.1:8000/docs](http://127.0.0.1:8000/docs)
-
-On the first run, Telethon may ask you to log in with your Telegram phone number and verification code in the terminal. It will create a local session file so future runs can start without logging in again.
-
-The SQLite database is created automatically as `reposts.db`.
-
-## Generate Telegram String Session
-
-Render cannot easily handle Telegram's first-time OTP login prompt. Generate a string session locally, then add it to Render as `STRING_SESSION`.
-
-After filling `.env`, run:
-
-```bash
+```powershell
 python generate_session.py
 ```
 
-Telegram will ask for your phone number, login code, and maybe your 2FA password. Copy the printed session value and keep it private.
+Copy the printed value into `.env` or your hosting provider environment variables as:
 
-## Deploy To Render
-
-This project includes `render.yaml`, so Render can detect the service settings automatically.
-
-1. Push this project to a GitHub repository.
-2. Open [Render](https://render.com).
-3. Create a new **Blueprint** from the repository, or create a new **Web Service** manually.
-4. Use these commands if creating manually:
-
-```bash
-pip install -r requirements.txt
+```env
+STRING_SESSION=your_generated_value
 ```
 
-Start command:
+Keep this value private.
 
-```bash
-uvicorn app:app --host 0.0.0.0 --port $PORT
+## Run Locally
+
+```powershell
+python app.py
 ```
 
-5. Add these Render environment variables:
+Open:
+
+```text
+http://127.0.0.1:8000
+```
+
+Useful URLs:
+
+- `/` dashboard
+- `/recent` recent posts
+- `/pending` delayed pending posts
+- `/logs` posted and failed logs
+- `/settings` dashboard settings
+- `/status` JSON status
+- `/health` health check
+
+## How It Works
+
+1. Flask starts the admin dashboard.
+2. A background Telethon bot starts in a separate thread with its own async loop.
+3. New messages from the source channel are detected.
+4. The original content is hashed for duplicate protection.
+5. The post is stored as `pending` in SQLite.
+6. The bot waits for the configured delay using `asyncio.sleep`.
+7. The source message is fetched again and reposted to the destination channel.
+8. SQLite is updated to `posted` or `failed`.
+
+## SQLite Tables
+
+Tables are created automatically:
+
+- `posts`
+- `settings`
+
+The `posts` table stores:
+
+- original content
+- modified content
+- original text hash
+- extracted links
+- status
+- source channel
+- destination channel
+- scheduled time
+- posted time
+- error message
+
+## Render Deployment
+
+This project includes `render.yaml`.
+
+1. Push the project to GitHub, GitLab, or Bitbucket.
+2. Open Render.
+3. Create a new **Blueprint** or **Web Service**.
+4. Select this repo.
+5. Add environment variables:
 
 ```env
 API_ID=123456
@@ -151,52 +179,44 @@ API_HASH=your_api_hash_here
 SOURCE_CHANNEL=@sourcechannel
 DESTINATION_CHANNEL=@mychannel
 STRING_SESSION=your_generated_string_session
-FOOTER=Join @mychannel
-DATABASE_PATH=/opt/render/project/src/reposts.db
+FLASK_SECRET_KEY=any_long_random_text
+DATABASE_PATH=/opt/render/project/src/database.db
 ```
 
-6. Deploy the service.
-7. Open your Render URL and check:
+Render commands:
 
-```text
-/health
-/status
-/docs
+```bash
+pip install -r requirements.txt
 ```
 
-Important: Render free web services can sleep when inactive. If the service sleeps, the Telegram listener also stops until the service wakes up again. For reliable 24/7 reposting, use a paid always-on instance or a platform designed for background workers.
+```bash
+gunicorn app:app --bind 0.0.0.0:$PORT --workers 1 --threads 4
+```
 
-## How Reposting Works
+Important: Render free web services can sleep. When the service sleeps, Telegram listening pauses. For reliable 24/7 reposting, use an always-on plan or a worker-friendly host.
 
-- FastAPI starts.
-- During startup, SQLite tables are created automatically.
-- Telethon connects to Telegram.
-- New messages from `SOURCE_CHANNEL` are detected in the background.
-- The message is checked against SQLite.
-- If it has not been reposted before, it is sent to `DESTINATION_CHANNEL`.
-- The footer is added to the message text or media caption.
-- The message hash, links, and timestamp are saved.
+For persistent SQLite storage on Render, add a persistent disk and set:
 
-## What Gets Stored
+```env
+DATABASE_PATH=/data/database.db
+```
 
-The app stores this data in SQLite:
+## Railway Deployment
 
-- `text_hash`: SHA-256 hash used for duplicate protection
-- `extracted_links`: links and mentions found in the message text
-- `timestamp`: UTC time when the repost was completed
+1. Create a Railway project.
+2. Connect your repo.
+3. Add the same environment variables.
+4. Set the start command:
 
-## Stopping The App
+```bash
+gunicorn app:app --bind 0.0.0.0:$PORT --workers 1 --threads 4
+```
 
-Press `Ctrl+C` in the terminal running Uvicorn.
+Railway usually keeps services running more consistently than free sleeping web services, depending on your plan.
 
-## Troubleshooting
+## Notes
 
-If messages are not reposting:
-
-- Make sure your Telegram account can view the source channel.
-- Make sure your Telegram account can post in the destination channel.
-- Check that `SOURCE_CHANNEL` and `DESTINATION_CHANNEL` are correct.
-- Confirm `API_ID` and `API_HASH` are from [my.telegram.org](https://my.telegram.org).
-- Open `/status` and confirm `telegram_connected` is `true`.
-
-If duplicate protection seems too strict, remember that text messages with the same text produce the same hash. Media-only messages use the source channel and message ID because they do not have message text.
+- Use one worker only. Multiple workers can start multiple Telegram listeners.
+- For private channels, a numeric channel ID may be needed.
+- Media-only duplicate protection uses the source channel and message ID.
+- Settings changes are read dynamically for new messages.

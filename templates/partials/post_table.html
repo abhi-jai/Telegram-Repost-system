@@ -1,0 +1,42 @@
+{% set rows = recent_posts if recent_posts is defined else posts %}
+{% if rows %}
+    <table class="min-w-full divide-y divide-slate-200 text-sm">
+        <thead>
+            <tr class="text-left text-slate-500">
+                <th class="whitespace-nowrap px-3 py-2 font-medium">ID</th>
+                <th class="whitespace-nowrap px-3 py-2 font-medium">Status</th>
+                <th class="min-w-72 px-3 py-2 font-medium">Original</th>
+                <th class="min-w-72 px-3 py-2 font-medium">Modified</th>
+                <th class="whitespace-nowrap px-3 py-2 font-medium">Posted</th>
+                <th class="whitespace-nowrap px-3 py-2 font-medium">Source</th>
+            </tr>
+        </thead>
+        <tbody class="divide-y divide-slate-100">
+            {% for post in rows %}
+                <tr class="align-top">
+                    <td class="whitespace-nowrap px-3 py-3 text-slate-500">#{{ post.id }}</td>
+                    <td class="whitespace-nowrap px-3 py-3">
+                        <span class="rounded-full px-2 py-1 text-xs font-medium {% if post.status == 'posted' %}bg-emerald-100 text-emerald-700{% elif post.status == 'failed' %}bg-red-100 text-red-700{% else %}bg-amber-100 text-amber-700{% endif %}">
+                            {{ post.status }}
+                        </span>
+                    </td>
+                    <td class="max-w-md px-3 py-3 text-slate-700">
+                        <div class="line-clamp-3 whitespace-pre-wrap">{{ post.original_content or "[media only]" }}</div>
+                    </td>
+                    <td class="max-w-md px-3 py-3 text-slate-700">
+                        <div class="line-clamp-3 whitespace-pre-wrap">{{ post.modified_content }}</div>
+                        {% if post.error_message %}
+                            <p class="mt-2 text-xs text-red-600">{{ post.error_message }}</p>
+                        {% endif %}
+                    </td>
+                    <td class="whitespace-nowrap px-3 py-3 text-slate-500">{{ post.posted_at or post.scheduled_at }}</td>
+                    <td class="whitespace-nowrap px-3 py-3 text-slate-500">{{ post.source_channel }}</td>
+                </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+{% else %}
+    <div class="rounded-md border border-dashed border-slate-300 p-8 text-center text-sm text-slate-500">
+        No posts found yet.
+    </div>
+{% endif %}
