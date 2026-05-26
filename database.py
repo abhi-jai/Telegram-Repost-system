@@ -18,7 +18,13 @@ DEFAULT_SETTINGS = {
     "replace_rules": "",
     "remove_text": "",
     "append_cta": "",
+    "admin_password_hash": "",
 }
+
+
+def hash_password(password: str) -> str:
+    salt = "telegram_reposter_salt_123"
+    return hashlib.sha256((password + salt).encode("utf-8")).hexdigest()
 
 
 class Database:
@@ -64,6 +70,21 @@ class Database:
                 )
                 """
             )
+            connection.execute(
+                """
+                CREATE TABLE IF NOT EXISTS forward_rules (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    source_channel TEXT NOT NULL,
+                    destination_channel TEXT NOT NULL,
+                    posting_delay_minutes INTEGER NOT NULL DEFAULT 5,
+                    footer_text TEXT DEFAULT '',
+                    replace_rules TEXT DEFAULT '',
+                    remove_text TEXT DEFAULT '',
+                    append_cta TEXT DEFAULT '',
+                    is_active INTEGER DEFAULT 1
+                )
+                """
+            )
 
             for key, value in DEFAULT_SETTINGS.items():
                 connection.execute(
@@ -71,21 +92,78 @@ class Database:
                     (key, value),
                 )
 
-    def seed_channels(self, source_channel: str, destination_channel: str) -> None:
-        """Use env channels as defaults when settings are still empty."""
-        settings = self.get_settings()
+        # Run migration routines
+        self.migrate_legacy_data()
+        self.initialize_default_password()
 
+    def initialize_default_password(self) -> None:
+        """Ensure admin password hash is set."""
         with self.connect() as connection:
-            if not settings.get("source_channel"):
+            row = connection.execute(
+                "SELECT value FROM settings WHERE key = 'admin_password_hash'"
+            ).fetchone()
+            if not row or not row["value"]:
+                import os
+                default_password = os.getenv("ADMIN_PASSWORD", "admin123")
+                hashed = hash_password(default_password)
                 connection.execute(
-                    "UPDATE settings SET value = ? WHERE key = ?",
-                    (source_channel, "source_channel"),
+                    """
+                    INSERT INTO settings (key, value)
+                    VALUES ('admin_password_hash', ?)
+                    ON CONFLICT(key) DO UPDATE SET value = excluded.value
+                    """,
+                    (hashed,),
                 )
-            if not settings.get("destination_channel"):
-                connection.execute(
-                    "UPDATE settings SET value = ? WHERE key = ?",
-                    (destination_channel, "destination_channel"),
-                )
+
+    def migrate_legacy_data(self) -> None:
+        """Move single settings structure to forward_rules if present."""
+        settings = self.get_settings()
+        source = settings.get("source_channel", "").strip()
+        dest = settings.get("destination_channel", "").strip()
+
+        if source and dest:
+            delay = settings.get("posting_delay_minutes", "5")
+            footer = settings.get("footer_text", "")
+            replace = settings.get("replace_rules", "")
+            remove = settings.get("remove_text", "")
+            cta = settings.get("append_cta", "")
+
+            try:
+                delay_val = max(0, int(delay))
+            except (TypeError, ValueError):
+                delay_val = 5
+
+            with self.connect() as connection:
+                # Check if this rule already exists
+                existing = connection.execute(
+                    "SELECT 1 FROM forward_rules WHERE source_channel = ? AND destination_channel = ?",
+                    (source, dest),
+                ).fetchone()
+
+                if not existing:
+                    connection.execute(
+                        """
+                        INSERT INTO forward_rules (
+                            source_channel, destination_channel, posting_delay_minutes,
+                            footer_text, replace_rules, remove_text, append_cta, is_active
+                        ) VALUES (?, ?, ?, ?, ?, ?, ?, 1)
+                        """,
+                        (source, dest, delay_val, footer, replace, remove, cta),
+                    )
+
+                # Clear old config values so we don't migrate again next time
+                connection.execute("UPDATE settings SET value = '' WHERE key = 'source_channel'")
+                connection.execute("UPDATE settings SET value = '' WHERE key = 'destination_channel'")
+
+    def seed_channels(self, source_channel: str, destination_channel: str) -> None:
+        """Seed initial channels from environment if no forwarding rules exist yet."""
+        rules = self.list_rules()
+        if not rules and source_channel and destination_channel:
+            self.create_rule(
+                source_channel=source_channel,
+                destination_channel=destination_channel,
+                posting_delay_minutes=5,
+            )
 
     def get_settings(self) -> Dict[str, str]:
         with self.connect() as connection:
@@ -94,6 +172,11 @@ class Database:
         settings = DEFAULT_SETTINGS.copy()
         settings.update({row["key"]: row["value"] for row in rows})
         return settings
+
+    def get_setting(self, key: str) -> Optional[str]:
+        with self.connect() as connection:
+            row = connection.execute("SELECT value FROM settings WHERE key = ?", (key,)).fetchone()
+        return row["value"] if row else None
 
     def update_settings(self, settings: Dict[str, str]) -> None:
         allowed_keys = set(DEFAULT_SETTINGS.keys())
@@ -110,6 +193,108 @@ class Database:
                     """,
                     (key, value),
                 )
+
+    def verify_password(self, password: str) -> bool:
+        stored_hash = self.get_setting("admin_password_hash")
+        if not stored_hash:
+            return False
+        return hash_password(password) == stored_hash
+
+    def update_password(self, new_password: str) -> None:
+        self.update_settings({"admin_password_hash": hash_password(new_password)})
+
+    # Forwarding Rules CRUD
+    def list_rules(self) -> List[Dict[str, Any]]:
+        with self.connect() as connection:
+            rows = connection.execute("SELECT * FROM forward_rules ORDER BY id ASC").fetchall()
+        return [dict(row) for row in rows]
+
+    def list_active_rules(self) -> List[Dict[str, Any]]:
+        with self.connect() as connection:
+            rows = connection.execute(
+                "SELECT * FROM forward_rules WHERE is_active = 1 ORDER BY id ASC"
+            ).fetchall()
+        return [dict(row) for row in rows]
+
+    def get_rule(self, rule_id: int) -> Optional[Dict[str, Any]]:
+        with self.connect() as connection:
+            row = connection.execute("SELECT * FROM forward_rules WHERE id = ?", (rule_id,)).fetchone()
+        return dict(row) if row else None
+
+    def create_rule(
+        self,
+        source_channel: str,
+        destination_channel: str,
+        posting_delay_minutes: int,
+        footer_text: str = "",
+        replace_rules: str = "",
+        remove_text: str = "",
+        append_cta: str = "",
+        is_active: int = 1,
+    ) -> int:
+        with self.connect() as connection:
+            cursor = connection.execute(
+                """
+                INSERT INTO forward_rules (
+                    source_channel, destination_channel, posting_delay_minutes,
+                    footer_text, replace_rules, remove_text, append_cta, is_active
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                """,
+                (
+                    source_channel.strip(),
+                    destination_channel.strip(),
+                    posting_delay_minutes,
+                    footer_text,
+                    replace_rules,
+                    remove_text,
+                    append_cta,
+                    is_active,
+                ),
+            )
+            return int(cursor.lastrowid)
+
+    def update_rule(self, rule_id: int, data: Dict[str, Any]) -> None:
+        allowed_fields = {
+            "source_channel",
+            "destination_channel",
+            "posting_delay_minutes",
+            "footer_text",
+            "replace_rules",
+            "remove_text",
+            "append_cta",
+            "is_active",
+        }
+
+        updates = []
+        params = []
+        for key, val in data.items():
+            if key in allowed_fields:
+                updates.append(f"{key} = ?")
+                if key == "posting_delay_minutes":
+                    try:
+                        val = max(0, int(val))
+                    except (TypeError, ValueError):
+                        val = 5
+                elif key == "is_active":
+                    try:
+                        val = int(val)
+                    except (TypeError, ValueError):
+                        val = 1
+                params.append(val)
+
+        if not updates:
+            return
+
+        params.append(rule_id)
+        with self.connect() as connection:
+            connection.execute(
+                f"UPDATE forward_rules SET {', '.join(updates)} WHERE id = ?",
+                params,
+            )
+
+    def delete_rule(self, rule_id: int) -> None:
+        with self.connect() as connection:
+            connection.execute("DELETE FROM forward_rules WHERE id = ?", (rule_id,))
 
     def create_pending_post(
         self,
@@ -255,9 +440,14 @@ class Database:
         return LINK_PATTERN.findall(text or "")
 
     @staticmethod
-    def build_message_hash(text: str, source_channel: str, source_message_id: int) -> str:
+    def build_message_hash(
+        text: str,
+        source_channel: str,
+        source_message_id: int,
+        destination_channel: str = "",
+    ) -> str:
         normalized_text = " ".join((text or "").split())
-        hash_input = normalized_text or f"{source_channel}:{source_message_id}"
+        hash_input = f"{destination_channel}:{normalized_text or f'{source_channel}:{source_message_id}'}"
         return hashlib.sha256(hash_input.encode("utf-8")).hexdigest()
 
 

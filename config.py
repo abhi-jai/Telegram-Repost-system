@@ -22,16 +22,14 @@ class Config:
 
         api_id = os.getenv("API_ID")
         api_hash = os.getenv("API_HASH")
-        source_channel = os.getenv("SOURCE_CHANNEL")
-        destination_channel = os.getenv("DESTINATION_CHANNEL")
+        source_channel = os.getenv("SOURCE_CHANNEL", "")
+        destination_channel = os.getenv("DESTINATION_CHANNEL", "")
 
         missing = [
             name
             for name, value in {
                 "API_ID": api_id,
                 "API_HASH": api_hash,
-                "SOURCE_CHANNEL": source_channel,
-                "DESTINATION_CHANNEL": destination_channel,
             }.items()
             if not value
         ]

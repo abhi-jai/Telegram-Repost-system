@@ -1,5 +1,6 @@
 import asyncio
 import logging
+import os
 import threading
 from datetime import datetime, timedelta, timezone
 from typing import Awaitable, Callable, Optional, TypeVar
@@ -37,10 +38,24 @@ class TelegramRepostBot:
     def _run_loop(self) -> None:
         self.loop = asyncio.new_event_loop()
         asyncio.set_event_loop(self.loop)
-        self.loop.run_until_complete(self.start())
-        self.loop.run_forever()
+        try:
+            self.loop.run_until_complete(self.start())
+            self.loop.run_forever()
+        except Exception as error:
+            self.last_error = str(error)
+            logger.error("Telegram bot failed to start: %s", error, exc_info=True)
 
     async def start(self) -> None:
+        if not self.config.string_session and os.getenv("RENDER", "").lower() in {
+            "true",
+            "1",
+            "yes",
+        }:
+            raise ValueError(
+                "STRING_SESSION is required on Render. Run generate_session.py locally "
+                "and paste the value into your Render environment variables."
+            )
+
         session = (
             StringSession(self.config.string_session)
             if self.config.string_session
@@ -68,50 +83,69 @@ class TelegramRepostBot:
             await self.handle_new_message(event)
 
     async def handle_new_message(self, event) -> None:
-        settings = self.database.get_settings()
-        source_channel = settings["source_channel"].strip()
-
-        if not await self.is_source_message(event, source_channel):
+        rules = self.database.list_active_rules()
+        if not rules:
             return
 
         message = event.message
         original_text = message.message or ""
-        text_hash = self.database.build_message_hash(
-            text=original_text,
-            source_channel=source_channel,
-            source_message_id=message.id,
-        )
-
-        if self.database.is_duplicate(text_hash):
-            logger.info("Skipping duplicate message %s", message.id)
-            return
-
-        delay_minutes = safe_int(settings["posting_delay_minutes"], default=5)
-        scheduled_at = (
-            datetime.now(timezone.utc) + timedelta(minutes=delay_minutes)
-        ).isoformat()
-        modified_text = modify_content(original_text, settings)
         links = self.database.extract_links(original_text)
 
-        post_id = self.database.create_pending_post(
-            source_message_id=message.id,
-            source_channel=source_channel,
-            destination_channel=settings["destination_channel"],
-            original_content=original_text,
-            modified_content=modified_text,
-            text_hash=text_hash,
-            links=links,
-            delay_minutes=delay_minutes,
-            received_at=utc_now(),
-            scheduled_at=scheduled_at,
-        )
+        for rule in rules:
+            source_channel = rule["source_channel"].strip()
+            if not await self.is_source_message(event, source_channel):
+                continue
 
-        if not post_id:
-            logger.info("Message %s was already stored", message.id)
-            return
+            destination_channel = rule["destination_channel"].strip()
+            text_hash = self.database.build_message_hash(
+                text=original_text,
+                source_channel=source_channel,
+                source_message_id=message.id,
+                destination_channel=destination_channel,
+            )
 
-        logger.info("Queued message %s as post %s", message.id, post_id)
-        self.schedule_post(post_id, scheduled_at)
+            if self.database.is_duplicate(text_hash):
+                logger.info(
+                    "Skipping duplicate message %s for destination %s",
+                    message.id,
+                    destination_channel,
+                )
+                continue
+
+            delay_minutes = rule["posting_delay_minutes"]
+            scheduled_at = (
+                datetime.now(timezone.utc) + timedelta(minutes=delay_minutes)
+            ).isoformat()
+            modified_text = modify_content(original_text, rule)
+
+            post_id = self.database.create_pending_post(
+                source_message_id=message.id,
+                source_channel=source_channel,
+                destination_channel=destination_channel,
+                original_content=original_text,
+                modified_content=modified_text,
+                text_hash=text_hash,
+                links=links,
+                delay_minutes=delay_minutes,
+                received_at=utc_now(),
+                scheduled_at=scheduled_at,
+            )
+
+            if not post_id:
+                logger.info(
+                    "Message %s was already stored for destination %s",
+                    message.id,
+                    destination_channel,
+                )
+                continue
+
+            logger.info(
+                "Queued message %s as post %s for destination %s",
+                message.id,
+                post_id,
+                destination_channel,
+            )
+            self.schedule_post(post_id, scheduled_at)
 
     async def is_source_message(self, event, source_channel: str) -> bool:
         if not source_channel:

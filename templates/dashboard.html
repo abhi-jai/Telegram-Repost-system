@@ -36,20 +36,26 @@
         <dl class="mt-4 space-y-3 text-sm">
             <div>
                 <dt class="text-slate-500">Telegram Connected</dt>
-                <dd class="font-medium">{{ "Yes" if bot_status.telegram_connected else "No" }}</dd>
+                <dd class="font-medium">
+                    <span class="rounded-full px-2 py-0.5 text-xs font-semibold {% if bot_status.telegram_connected %}bg-emerald-100 text-emerald-800{% else %}bg-rose-100 text-rose-800{% endif %}">
+                        {{ "Connected" if bot_status.telegram_connected else "Disconnected" }}
+                    </span>
+                </dd>
             </div>
             <div>
-                <dt class="text-slate-500">Delay</dt>
-                <dd class="font-medium">{{ settings.posting_delay_minutes }} minutes</dd>
+                <dt class="text-slate-500">Active Rules</dt>
+                <dd class="font-medium">{{ active_rules_count }} rules</dd>
             </div>
             <div>
-                <dt class="text-slate-500">Source</dt>
-                <dd class="break-all font-medium">{{ settings.source_channel }}</dd>
+                <dt class="text-slate-500">Started At</dt>
+                <dd class="font-medium text-slate-700">{{ bot_status.started_at or "Not started" }}</dd>
             </div>
+            {% if bot_status.last_error %}
             <div>
-                <dt class="text-slate-500">Destination</dt>
-                <dd class="break-all font-medium">{{ settings.destination_channel }}</dd>
+                <dt class="text-rose-500">Last Error</dt>
+                <dd class="text-xs font-medium text-rose-600 break-all">{{ bot_status.last_error }}</dd>
             </div>
+            {% endif %}
         </dl>
     </div>
 </div>

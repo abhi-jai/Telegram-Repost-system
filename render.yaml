@@ -4,7 +4,7 @@ services:
     runtime: python
     plan: free
     buildCommand: pip install -r requirements.txt
-    startCommand: gunicorn app:app --bind 0.0.0.0:$PORT --workers 1 --threads 4
+    startCommand: uvicorn app:app --host 0.0.0.0 --port $PORT --workers 1
     healthCheckPath: /health
     envVars:
       - key: API_ID
@@ -21,3 +21,5 @@ services:
         generateValue: true
       - key: DATABASE_PATH
         value: /opt/render/project/src/database.db
+      - key: ADMIN_PASSWORD
+        sync: false
