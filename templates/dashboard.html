@@ -24,7 +24,7 @@
     <div class="rounded-lg border border-slate-200 bg-white p-5 lg:col-span-2">
         <div class="flex items-center justify-between">
             <h3 class="text-base font-semibold">Recent Activity</h3>
-            <a href="{{ url_for('recent_posts') }}" class="text-sm font-medium text-slate-600 hover:text-slate-900">View all</a>
+            <a href="/recent" class="text-sm font-medium text-slate-600 hover:text-slate-900">View all</a>
         </div>
         <div class="mt-4 overflow-x-auto">
             {% include "partials/post_table.html" with context %}

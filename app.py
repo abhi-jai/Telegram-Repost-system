@@ -1,7 +1,12 @@
 import logging
 import os
+from datetime import datetime
+from typing import Any, Dict, List, Optional
 
-from flask import Flask, flash, redirect, render_template, request, url_for
+from fastapi import FastAPI, Form, Request, Response
+from fastapi.responses import HTMLResponse, RedirectResponse, JSONResponse
+from fastapi.templating import Jinja2Templates
+from starlette.status import HTTP_303_SEE_OTHER
 
 from bot import TelegramRepostBot
 from config import Config
@@ -22,101 +27,126 @@ database.seed_channels(config.source_channel, config.destination_channel)
 
 bot = TelegramRepostBot(config, database)
 
-app = Flask(__name__)
-app.secret_key = config.flask_secret_key
+app = FastAPI(title="Telegram Repost Dashboard")
+
+templates = Jinja2Templates(directory="templates")
 
 
 def should_start_bot() -> bool:
-    """Avoid duplicate bot threads when Flask debug reloader is active."""
+    """Avoid duplicate bot threads when uvicorn reload is active."""
     if os.getenv("DISABLE_BOT", "").lower() in {"1", "true", "yes"}:
         return False
 
-    return os.getenv("WERKZEUG_RUN_MAIN") in {None, "true"}
+    return True
 
 
 if should_start_bot():
     bot.start_background()
 
 
-@app.route("/")
-def home():
+@app.get("/", response_class=HTMLResponse)
+async def home(request: Request):
     stats = database.stats()
     recent_posts = database.list_posts(limit=8)
     settings = database.get_settings()
 
-    return render_template(
+    return templates.TemplateResponse(
         "dashboard.html",
-        active_page="dashboard",
-        title="Dashboard",
-        stats=stats,
-        recent_posts=recent_posts,
-        settings=settings,
-        bot_status=bot.status(),
+        {
+            "request": request,
+            "active_page": "dashboard",
+            "title": "Dashboard",
+            "stats": stats,
+            "recent_posts": recent_posts,
+            "settings": settings,
+            "bot_status": bot.status(),
+        },
     )
 
 
-@app.route("/recent")
-def recent_posts():
-    return render_template(
+@app.get("/recent", response_class=HTMLResponse)
+async def recent_posts(request: Request):
+    return templates.TemplateResponse(
         "posts.html",
-        active_page="recent",
-        title="Recent Posts",
-        posts=database.list_posts(limit=100),
+        {
+            "request": request,
+            "active_page": "recent",
+            "title": "Recent Posts",
+            "posts": database.list_posts(limit=100),
+        },
     )
 
 
-@app.route("/pending")
-def pending_posts():
-    return render_template(
+@app.get("/pending", response_class=HTMLResponse)
+async def pending_posts(request: Request):
+    return templates.TemplateResponse(
         "posts.html",
-        active_page="pending",
-        title="Pending Posts",
-        posts=database.list_posts(status="pending", limit=100),
+        {
+            "request": request,
+            "active_page": "pending",
+            "title": "Pending Posts",
+            "posts": database.list_posts(status="pending", limit=100),
+        },
     )
 
 
-@app.route("/logs")
-def posted_logs():
-    return render_template(
+@app.get("/logs", response_class=HTMLResponse)
+async def posted_logs(request: Request):
+    return templates.TemplateResponse(
         "posts.html",
-        active_page="logs",
-        title="Posted Logs",
-        posts=database.list_posts(limit=150),
+        {
+            "request": request,
+            "active_page": "logs",
+            "title": "Posted Logs",
+            "posts": database.list_posts(limit=150),
+        },
     )
 
 
-@app.route("/settings", methods=["GET", "POST"])
-def settings():
-    if request.method == "POST":
-        database.update_settings(
-            {
-                "posting_delay_minutes": request.form.get("posting_delay_minutes", "5"),
-                "footer_text": request.form.get("footer_text", ""),
-                "source_channel": request.form.get("source_channel", ""),
-                "destination_channel": request.form.get("destination_channel", ""),
-                "replace_rules": request.form.get("replace_rules", ""),
-                "remove_text": request.form.get("remove_text", ""),
-                "append_cta": request.form.get("append_cta", ""),
-            }
-        )
-        flash("Settings saved successfully.", "success")
-        return redirect(url_for("settings"))
-
-    return render_template(
+@app.get("/settings", response_class=HTMLResponse)
+async def settings_get(request: Request):
+    return templates.TemplateResponse(
         "settings.html",
-        active_page="settings",
-        title="Settings",
-        settings=database.get_settings(),
+        {
+            "request": request,
+            "active_page": "settings",
+            "title": "Settings",
+            "settings": database.get_settings(),
+        },
     )
 
 
-@app.route("/health")
-def health():
+@app.post("/settings")
+async def settings_post(
+    posting_delay_minutes: str = Form(default="5"),
+    footer_text: str = Form(default=""),
+    source_channel: str = Form(default=""),
+    destination_channel: str = Form(default=""),
+    replace_rules: str = Form(default=""),
+    remove_text: str = Form(default=""),
+    append_cta: str = Form(default=""),
+):
+    database.update_settings(
+        {
+            "posting_delay_minutes": posting_delay_minutes,
+            "footer_text": footer_text,
+            "source_channel": source_channel,
+            "destination_channel": destination_channel,
+            "replace_rules": replace_rules,
+            "remove_text": remove_text,
+            "append_cta": append_cta,
+        }
+    )
+    return RedirectResponse(url="/settings", status_code=HTTP_303_SEE_OTHER)
+
+
+@app.get("/health", response_class=JSONResponse)
+async def health():
     return {"ok": True}
 
 
-@app.route("/status")
-def status():
+@app.get("/status", response_class=JSONResponse)
+async def status():
     return {
         "service": "telegram-repost-dashboard",
         "bot": bot.status(),
@@ -126,4 +156,6 @@ def status():
 
 
 if __name__ == "__main__":
-    app.run(host="0.0.0.0", port=int(os.getenv("PORT", "8000")), debug=False)
+    import uvicorn
+
+    uvicorn.run(app, host="0.0.0.0", port=int(os.getenv("PORT", "8000")))

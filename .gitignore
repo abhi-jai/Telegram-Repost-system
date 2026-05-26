@@ -1,8 +1,12 @@
-.env
-*.session
-*.session-journal
+```
+# Database files
 *.db
-*.db-shm
-*.db-wal
-__pycache__/
-.venv/
+
+# Session files
+*.session
+
+# Environment variables
+.env
+.env.local
+*.env.*
+```
